@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:d="http://www.mathworks.com/blockgraphics" xmlns:xlink="http://www.w3.org/1999/xlink" version="1.1" id="svg" width="240" height="384" d:options="PreserveAspect:On;Rotate:Off;Resize:FitToBlock;">
+
+	<g ie-elementType="Part" id="part_1" title="part_0" ie-ports="left:,top:,right:simulink*simulink*simulink,bottom:">
+		<text ie-elementType="Text" id="text" class="text" style="font-size:52px;stroke-width:1.3;" transform="matrix(0,-1,1,0,-130.6199989319,253.3800010681)" x="4.76" y="163">
+			<tspan dx="0" dy="47" x="4.76">Orbit</tspan>
+		</text>
+		<text ie-elementType="Text" id="portLabel" class="text dvg-port-label" d:options="Port:R0;" x="224.8" y="36.6">
+			<tspan dx="0" dy="34" x="224.8">r</tspan>
+		</text>
+		<text ie-elementType="Text" id="portLabel_1" class="text dvg-port-label" d:options="Port:R1;" x="177.57" y="171">
+			<tspan dx="0" dy="34" x="177.57">r_N</tspan>
+		</text>
+		<text ie-elementType="Text" id="portLabel_2" class="text dvg-port-label" d:options="Port:R2;" x="132.17" y="305.4">
+			<tspan dx="0" dy="34" x="132.17">A_L/N</tspan>
+		</text>
+	</g>
+</svg>
