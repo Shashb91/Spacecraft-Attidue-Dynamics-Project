@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:d="http://www.mathworks.com/blockgraphics" xmlns:xlink="http://www.w3.org/1999/xlink" version="1.1" id="svg" width="400" height="360" d:options="PreserveAspect:On;Rotate:Off;Resize:FitToBlock;">
+
+	<g ie-elementType="Part" id="part" title="part_0" ie-ports="left:simulink,top:,right:simulink,bottom:">
+		<text ie-elementType="Text" id="portLabel" class="text dvg-port-label" d:options="Port:L0;" x="1.8" y="158">
+			<tspan dx="0" dy="36" x="1.8">S_B</tspan>
+		</text>
+		<text ie-elementType="Text" id="portLabel_1" class="text dvg-port-label" d:options="Port:R0;" x="327.03" y="158">
+			<tspan dx="0" dy="36" x="327.03">a_B</tspan>
+		</text>
+		<text ie-elementType="Text" id="text" class="text" style="font-size:48px;stroke-width:1.2;" x="150.66" y="153.5">
+			<tspan dx="0" dy="43" x="150.66">FOV</tspan>
+		</text>
+	</g>
+</svg>

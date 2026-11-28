@@ -19,15 +19,6 @@ w0x = 1e-4; w0y = -n; w0z = 1e-4;
 I = diag([Ix,Iy,Iz]); A0 = eye(3);
 w0 = [w0x; w0y; w0z];   
 
-% Orbit plot
-t_inter = [0 tend];
-[r0, v0] = Kep2Car(a,e,i,Omega,omega,0);
-ORBIT = orbit_res(r0,v0,t_inter);
-[~,~, lon, lat] = groundTrack(ORBIT, 0);
-plotOrbit(ORBIT.r);
-figure;
-plotGroundTrack(lat,lon);
-
 % SRP
 P = 1358/299792458;
 sat = struct();
@@ -67,6 +58,7 @@ sig_mag   = D_mag/sqrt(2*Ts_mag);
 bias_mag  = b0_mag*(2*rand(3,1) - 1);
 A_mis_mag = eye(3) - A_mis(mis_mag*(2*rand(3,1) - 1));
 seed_mag  = randi(2^31-2, 3, 1);
+FOV = 70; %field of view, in degrees, as ]-FOV;FOV[
 
 % Sun sensor:  s_m(k) = unit( A_mis_sun*unit(S_B(k-1)) + sig_sun*n(k) )
 Ts_sun  = 0.2;              
