@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:d="http://www.mathworks.com/blockgraphics" xmlns:xlink="http://www.w3.org/1999/xlink" version="1.1" id="svg" width="390" height="288" d:options="PreserveAspect:On;Rotate:Off;Resize:FitToBlock;">
+
+	<g ie-elementType="Part" id="part_1" title="part_0" ie-ports="left:simulink,top:,right:simulink,bottom:">
+		<text ie-elementType="Text" id="text" class="text" style="font-size:53px;stroke-width:1.32;" x="75.72" y="114.5">
+			<tspan dx="0" dy="48" x="75.72">Normalize</tspan>
+		</text>
+	</g>
+</svg>

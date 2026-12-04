@@ -1,9 +1,8 @@
 %% Initialization
 close all hidden
-
-theta0 = 0; e = 0.002; a = 6378+550; mu = astroConstants(13);
-i = 96.7; tend = 10*2*pi*sqrt(a^3/mu); Omega = 270.245;
-eps = 23.45; au = 149597870.7; omega = 30;
+a = 6378+550; e = 0.002; i = 96.7; Omega = 270.245; omega = 30; theta0 = 0;  %Orbit's Keplerian  
+mu = 398600; tend = 10*2*pi*sqrt(a^3/mu); 
+eps = 23.45; au = 149597870.7; 
 phi = 0; % Earth's position : 20/03/2026 Vernal Equinox
 
 n = sqrt(mu/a^3); %Space craft's rotation
@@ -102,7 +101,6 @@ t_b = out.b_measured.Time;    t_s = out.S_measured.Time;
 res = b_m(2:end,:) - (A_mis_mag*b_t(1:end-1,:).').' - bias_mag.';
 fprintf('Magnetometer noise std x/y/z = %.3g / %.3g / %.3g T (expected %.3g T)\n', std(res), sig_mag);
 
-% S_measured(k) is built from s_true(k-1) (1-sample latency) -> compare shifted
 ang_sun = acosd(min(1, sum(s_m(2:end,:).*s_t(1:end-1,:), 2)));
 fprintf('Sun sensor error: mean %.3f deg, max %.3f deg\n', mean(ang_sun), max(ang_sun));
 

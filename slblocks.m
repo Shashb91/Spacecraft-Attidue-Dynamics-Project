@@ -1,7 +1,6 @@
 function blkStruct = slblocks
-% Makes SAD_lib.slx appear in the Simulink Library Browser.
-% Keep this file in the same folder as SAD_lib.slx, and that folder on the MATLAB path.
-Browser.Library = 'Library_SAD_Project';
-Browser.Name    = 'SAD project';
+Browser.Library = 'Library_SAD_Project';   % file name, no .slx
+Browser.Name    = 'SAD project';           % title shown in the browser
+Browser.IsFlat  = 0;
 blkStruct.Browser = Browser;
 end
