@@ -10,14 +10,10 @@
 %   AD     : attitude determination
 %   ref    : nominal (target) attitude
 %
-% Body frame B (nominal pointing):
-%   +z towards the Earth (nadir)      -> long axis, smallest inertia (gravity gradient stable)
-%   -y towards the Sun                -> Sun sensor boresight, solar panel cells, wheel axis
-%   +x = y x z, along the orbit track -> smallest face in the flow
 
 clear; close all hidden
 
-skew  = @(d) [0 -d(3) d(2); d(3) 0 -d(1); -d(2) d(1) 0];
+skew = @(d) [0 -d(3) d(2); d(3) 0 -d(1); -d(2) d(1) 0];
 urand = @(k) 2*rand(k,1) - 1;            % k uniform random numbers in [-1, 1]
 
 %% Initial conditions and simulation settings
@@ -37,7 +33,7 @@ orb.T = 2*pi/orb.n; % [s] period
 
 % orb.A_LO (orbit frame L used by the Orbit block) is set in the nominal attitude section.
 
-init.tend = 3*orb.T; % [s] 10 orbits
+init.tend = 10*orb.T; % [s] 10 orbits
 
 %% Earth and Sun
 earth.Re = 6378; % [km]
@@ -62,22 +58,21 @@ orb.A_LO = [ 0  s  0;
 
 ref.A_BL = eye(3);
 %ref.w_B = ref.A_BL*orb.A_LO*[0; 0; orb.n]; 
-ref.w_B = ref.A_BL*orb.A_LO*[25 25 25]; 
+ref.w_B = ref.A_BL*orb.A_LO*[10; 10; 10]; 
 
 init.A0 = ref.A_BL*orb.A_LO*A_ON0;
 init.w0 = ref.w_B + [1e-4; 0; 1e-4];
 clear R1 R3 A_ON0 S_N0 s
 
 %% Spacecraft
-sc.m  = 6672e-3; % [kg]
+sc.m = 6672e-3; % [kg]
 sc.Lx = 0.2263;  sc.Ly = 0.10;  sc.Lz = 0.3405;   % [m]
-sc.I  = diag([sc.m*(sc.Ly^2 + sc.Lz^2)/12, ...
+sc.I = diag([sc.m*(sc.Ly^2 + sc.Lz^2)/12, ...
               sc.m*(sc.Lx^2 + sc.Lz^2)/12, ...
               sc.m*(sc.Lx^2 + sc.Ly^2)/12]);      % [kg m^2]
 
 sc.r_CM = [5e-3; 5e-3; 5e-3]; % [m] centre of mass wrt geometric centre
-% Surfaces 1-6: body faces. Surfaces 7-10: front (-y, cells towards the Sun) and back (+y)
-% of the two solar panels, deployed along +x and -x (edge-on to the velocity).
+
 sc.N = [ 1 0 0; 0 1 0; -1 0 0; 0 -1 0; 0 0 1; 0 0 -1;
          0 -1 0; 0 1 0; 0 -1 0; 0 1 0];
 sc.A = [sc.Ly*sc.Lz; sc.Lx*sc.Lz; sc.Ly*sc.Lz; sc.Lx*sc.Lz; sc.Lx*sc.Ly; sc.Lx*sc.Ly;
@@ -96,7 +91,7 @@ SRP.pD = [0.1*ones(6,1); 0.1*ones(4,1)];
 
 Drag.Cd = 2.2;
 
-Tmag.j = 0.05*[1; 1; 1]; 
+Tmag.j = 0.1*[1; 1; 1]; 
 Tmag.igrf = igrf_init(init.epoch, 'IGRF14coeffs.xlsx');
 
 %% Sensors
@@ -240,19 +235,19 @@ fprintf('Final |w| true  = %.3f deg/s, estimated = %.3f deg/s\n', ...
 
 %% 1.5 Plots
 figure('Name','Phase 1 - angular velocity');
-plot(R1.t_w/60, R1.w/deg); hold on;
-plot(R1.t_w/60, vecnorm(R1.w,2,2)/deg, 'k', 'LineWidth', 1.5);
+plot(R1.t_w, R1.w/deg); hold on;
+plot(R1.t_w, vecnorm(R1.w,2,2)/deg, 'k', 'LineWidth', 1.5);
 yline(w_end_det/deg, '--r', 'threshold');
-xline(t_det/60, '--k', 'end of detumbling');
-grid on; xlabel('Time [min]'); ylabel('\omega [deg/s]');
+xline(t_det, '--k', 'end of detumbling');
+grid on; xlabel('Time [sec]'); ylabel('\omega [deg/s]');
 legend('\omega_x','\omega_y','\omega_z','|\omega|');
 title('Detumbling: angular velocity');
 
 [t_m, m_act] = getVector3(out1.get('m_act'));
 figure('Name','Phase 1 - dipole');
-plot(t_m/60, m_act); hold on;
+plot(t_m, m_act); hold on;
 yline(m_max_bdot, '--r'); yline(-m_max_bdot, '--r');
-grid on; xlabel('Time [min]'); ylabel('m [A m^2]'); legend('x','y','z');
+grid on; xlabel('Time [sec]'); ylabel('m [A m^2]'); legend('x','y','z');
 title('Detumbling: magnetorquer dipole');
 
 %% Checks on the Phase 1 run (disturbances, sensors, attitude determination)
