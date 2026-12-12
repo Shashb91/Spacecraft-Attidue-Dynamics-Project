@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:d="http://www.mathworks.com/blockgraphics" xmlns:xlink="http://www.w3.org/1999/xlink" version="1.1" id="svg" width="405" height="417" d:options="PreserveAspect:On;Rotate:Off;Resize:FitToBlock;">
+
+	<g ie-elementType="Part" id="part_1" title="part_0" ie-ports="left:simulink*simulink*simulink*simulink,top:,right:simulink*simulink*simulink*simulink*simulink*simulink,bottom:">
+		<text ie-elementType="Text" id="text" class="text" style="font-size:42px;stroke-width:1.05;" x="155.41" y="185">
+			<tspan dx="0" dy="38" x="155.41">ENV.</tspan>
+		</text>
+		<text ie-elementType="Text" id="portLabel" class="text dvg-port-label" d:options="Port:L0;" x="2.02" y="30.71">
+			<tspan dx="0" dy="38" x="2.02">A_B/L</tspan>
+		</text>
+		<text ie-elementType="Text" id="portLabel_1" class="text dvg-port-label" d:options="Port:L1;" x="2.02" y="134.96">
+			<tspan dx="0" dy="38" x="2.02">A_B/N</tspan>
+		</text>
+		<text ie-elementType="Text" id="portLabel_2" class="text dvg-port-label" d:options="Port:L2;" x="2.02" y="235.04">
+			<tspan dx="0" dy="38" x="2.02">r_N</tspan>
+		</text>
+		<text ie-elementType="Text" id="portLabel_3" class="text dvg-port-label" d:options="Port:L3;" x="2.02" y="339.29">
+			<tspan dx="0" dy="38" x="2.02">M_act</tspan>
+		</text>
+		<text ie-elementType="Text" id="portLabel_4" class="text dvg-port-label" d:options="Port:R0;" x="328.25" y="30.71">
+			<tspan dx="0" dy="38" x="328.25">b_B</tspan>
+		</text>
+		<text ie-elementType="Text" id="portLabel_5" class="text dvg-port-label" d:options="Port:R1;" x="323.59" y="93.26">
+			<tspan dx="0" dy="38" x="323.59">S_B</tspan>
+		</text>
+		<text ie-elementType="Text" id="portLabel_6" class="text dvg-port-label" d:options="Port:R2;" x="297.61" y="155.81">
+			<tspan dx="0" dy="38" x="297.61">M_tot</tspan>
+		</text>
+		<text ie-elementType="Text" id="portLabel_7" class="text dvg-port-label" d:options="Port:R3;" x="325.92" y="214.19">
+			<tspan dx="0" dy="38" x="325.92">b_N</tspan>
+		</text>
+		<text ie-elementType="Text" id="portLabel_8" class="text dvg-port-label" d:options="Port:R4;" x="321.28" y="276.74">
+			<tspan dx="0" dy="38" x="321.28">S_N</tspan>
+		</text>
+	</g>
+</svg>
