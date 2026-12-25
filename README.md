@@ -191,7 +191,7 @@ Claude, an AI assistant, wrote the code of this folder.
 
 ## Team and my part
 
-The team has four members: Camilla, Mario, Martina and me ([Shashb91](https://github.com/Shashb91)).
+The team has four members.
 
 **My part was the simulation itself: the satellite, its environment, its sensors and the final integration.**
 
@@ -202,4 +202,3 @@ The team has four members: Camilla, Mario, Martina and me ([Shashb91](https://gi
 - **Prediction without measurements:** I extended the attitude determination, so that it keeps estimating the rate when the Sun is not visible.
 - **Integration:** I merged all the parts into one continuous simulation, and I separated the continuous world from the on-board computer. I also organised `main.m` and the figures.
 
-Camilla designed the attitude determination, the actuator models and the control laws for detumbling, pointing and targeting.
