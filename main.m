@@ -9,389 +9,284 @@
 %   mtq    : magnetorquers    rw    : inertia wheel
 %   AD     : attitude determination
 %   ref    : nominal (target) attitude
+%   detumb, point, target : one structure per control phase
 %
+% Body frame B (nominal pointing):
+%   +z towards the Earth (nadir)      -> long axis, smallest inertia (gravity gradient stable)
+%   -y towards the Sun                -> Sun sensor boresight, solar cells, wheel axis
+%   +x = y x z, along the orbit track -> smallest face in the flow
 
-clear; close all hidden
+clear; close all hidden; clc
 
-skew = @(d) [0 -d(3) d(2); d(3) 0 -d(1); -d(2) d(1) 0];
+deg   = pi/180;
+skew  = @(d) [0 -d(3) d(2); d(3) 0 -d(1); -d(2) d(1) 0];
 urand = @(k) 2*rand(k,1) - 1;            % k uniform random numbers in [-1, 1]
 
-%% Initial conditions and simulation settings
+% Initial conditions and simulation settings
 init.epoch = datetime(2027,3,20,0,0,0);  % t = 0 of the simulation (UTC), vernal equinox
 init.theta0 = 0; % [rad] initial true anomaly
 init.seed = 1; % random seed of the sensor/actuator errors
 
-%% Orbit (Keplerian)
+% Orbit (Keplerian)
 orb.a = 6378 + 550; % [km]
-orb.e = 0.002;
-orb.i = 96.7; % [deg]
+orb.e = 0;
+orb.i = 97.6; % [deg]
 orb.Omega = 270.245; % [deg]
 orb.omega = 30; % [deg]
-orb.mu = 398600;  
+orb.mu = 398600;
 orb.n = sqrt(orb.mu/orb.a^3); % [rad/s] mean motion
 orb.T = 2*pi/orb.n; % [s] period
 
-% orb.A_LO (orbit frame L used by the Orbit block) is set in the nominal attitude section.
-
 init.tend = 10*orb.T; % [s] 10 orbits
 
-%% Earth and Sun
+% Earth and Sun
 earth.Re = 6378; % [km]
-earth.nE = 2*pi/(24*60*60); 
+earth.nE = 2*pi/(24*60*60);
 
 sun.au = 149597870.7; % [km]
-sun.eps = 23.45; 
-sun.nS = 2*pi/(365.25*24*60*60); 
+sun.eps = 23.45;
+sun.nS = 2*pi/(365.25*24*60*60);
 sun.phi = 0; % Earth's position: 20/03/2027 vernal equinox
 
-%% Orbit frame L and nominal attitude: +z nadir, -y towards the Sun
+% Orbit frame L and nominal attitude: +z nadir, -y towards the Sun
 R1 = @(a) [1 0 0; 0 cos(a) sin(a); 0 -sin(a) cos(a)];
 R3 = @(a) [cos(a) sin(a) 0; -sin(a) cos(a) 0; 0 0 1];
-A_ON0 = R3(init.theta0 + orb.omega*pi/180)*R1(orb.i*pi/180)*R3(orb.Omega*pi/180);
+A_ON0 = R3(init.theta0 + orb.omega*deg)*R1(orb.i*deg)*R3(orb.Omega*deg);
 S_N0 = [1; 0; 0];
 
-orb.s_sun = sign(A_ON0(3,:)*S_N0); 
+orb.s_sun = sign(A_ON0(3,:)*S_N0);
 s = orb.s_sun;
-orb.A_LO = [ 0  s  0; 
-             0  0 -s; 
+orb.A_LO = [ 0  s  0;
+             0  0 -s;
             -1  0  0];
 
 ref.A_BL = eye(3);
-%ref.w_B = ref.A_BL*orb.A_LO*[0; 0; orb.n]; 
-ref.w_B = ref.A_BL*orb.A_LO*[10; 10; 10]; 
-
-init.A0 = ref.A_BL*orb.A_LO*A_ON0;
-init.w0 = ref.w_B + [1e-4; 0; 1e-4];
+ref.w_L = orb.A_LO*[0; 0; orb.n]; % [rad/s] LVLH rate, in LVLH
+ref.w_B = ref.A_BL*ref.w_L;
 clear R1 R3 A_ON0 S_N0 s
 
-%% Spacecraft
-sc.m = 6672e-3; % [kg]
+% Spacecraft
+sc.m  = 6544e-3; % [kg]
 sc.Lx = 0.2263;  sc.Ly = 0.10;  sc.Lz = 0.3405;   % [m]
-sc.I = diag([sc.m*(sc.Ly^2 + sc.Lz^2)/12, ...
+sc.I  = diag([sc.m*(sc.Ly^2 + sc.Lz^2)/12, ...
               sc.m*(sc.Lx^2 + sc.Lz^2)/12, ...
               sc.m*(sc.Lx^2 + sc.Ly^2)/12]);      % [kg m^2]
 
 sc.r_CM = [5e-3; 5e-3; 5e-3]; % [m] centre of mass wrt geometric centre
+% Body faces only (+x, +y, -x, -y, +z, -z), solar cells on the -y face
+sc.N = [1 0 0; 0 1 0; -1 0 0; 0 -1 0; 0 0 1; 0 0 -1];
+sc.A = [sc.Ly*sc.Lz; sc.Lx*sc.Lz; sc.Ly*sc.Lz; sc.Lx*sc.Lz; sc.Lx*sc.Ly; sc.Lx*sc.Ly]; % [m^2]
+sc.r = sc.N.*[sc.Lx sc.Ly sc.Lz]/2 - sc.r_CM.'; % [m] face centres wrt centre of mass
 
-sc.N = [ 1 0 0; 0 1 0; -1 0 0; 0 -1 0; 0 0 1; 0 0 -1;
-         0 -1 0; 0 1 0; 0 -1 0; 0 1 0];
-sc.A = [sc.Ly*sc.Lz; sc.Lx*sc.Lz; sc.Ly*sc.Lz; sc.Lx*sc.Lz; sc.Lx*sc.Ly; sc.Lx*sc.Ly;
-        0.12; 0.12; 0.12; 0.12]; % [m^2]
-r_geom = [ sc.Lx/2 0 0; 0 sc.Ly/2 0; -sc.Lx/2 0 0; 0 -sc.Ly/2 0; 0 0 sc.Lz/2; 0 0 -sc.Lz/2;
-           0.45 0 0; 0.45 0 0; -0.45 0 0; -0.45 0 0];
-sc.r = r_geom - sc.r_CM.'; % [m] face centres wrt centre of mass
-clear r_geom
+% Disturbance torques
+GG.n = orb.n;
 
-%% Disturbance torques
-GG.n = orb.n; 
-
-SRP.P  = 1358/299792458; 
-SRP.pS = [0.5*ones(6,1); 0.1*ones(4,1)];
-SRP.pD = [0.1*ones(6,1); 0.1*ones(4,1)];
+SRP.P  = 1358/299792458;
+SRP.pS = [0.5; 0.5; 0.5; 0.1; 0.5; 0.5];
+SRP.pD = 0.1*ones(6,1);
 
 Drag.Cd = 2.2;
 
-Tmag.j = 0.1*[1; 1; 1]; 
+Tmag.j = 0.1*[1; 1; 1]; % [A m^2] residual dipole
 Tmag.igrf = igrf_init(init.epoch, 'IGRF14coeffs.xlsx');
+i1 = Tmag.igrf.n == 1;
+Tmag.B_max = 2*norm([Tmag.igrf.G(i1); Tmag.igrf.H(i1)])*1e-9 ...
+             *(Tmag.igrf.a/(orb.a*(1 - orb.e)))^3; % [T] dipole field at the pole
+clear i1
 
-%% Sensors
+% Sensors
 rng(init.seed);
 
-% Magnetometer:  b_m(k) = A_mis*b_B(k-1) + bias + sig*n(k)
-mag.D = 1.2e-11; 
-mag.Ts = 0.1;
-mag.b0 = 2.5e-7;
-mag.mis = deg2rad(1);
-mag.sig = mag.D/sqrt(2*mag.Ts); 
+% Magnetometer (AAC MAG-3, 5 V):  b_m(k) = SF*A_mis*b_B(k-1) + bias + sig*n(k)
+mag.S = 5/60e-6; % [V/T] sensitivity
+mag.D = 100e-12; % [T/sqrt(Hz)]
+mag.Ts = 0.2;
+mag.b0 = 0.025/mag.S; % [T]
+mag.mis = 1*deg;
+mag.acc = 0.0075;
+mag.sig = mag.D/sqrt(2*mag.Ts);
 mag.bias = mag.b0*urand(3);
 mag.A_mis = eye(3) - skew(mag.mis*urand(3));
 mag.seed = randi(2^31-2, 3, 1);
+mag.SF = diag(1 + mag.acc*urand(3)); % scale factor
 
-% Sun sensor:  s_m(k) = unit( A_mis*unit(S_B(k-1)) + sig*n(k) )
+% Sun sensor:  s_m(k) = unit(A_mis*unit(S_B(k-1)) + sig*n(k))
 sunsen.FOV = 60; % [deg] field of view, as ]-FOV;FOV[
 sunsen.Ts = 0.2;
-sunsen.D = 1.745e-3; 
-sunsen.mis = deg2rad(0.1); 
-sunsen.sig = sunsen.D; 
+sunsen.D = 1.745e-3;
+sunsen.mis = 0.1*deg;
+sunsen.sig = sunsen.D;
 sunsen.A_mis = expm(-skew(sunsen.mis*urand(3)));
 sunsen.seed = randi(2^31-2, 3, 1);
 sunsen.n = [0; -1; 0];                 % boresight in body frame (-y, towards the Sun)
 sunsen.A_SB = diag([-1 -1 1]);         % body -> sensor frame (boresight on +y_S, as the FOV block expects)
 
-%% Actuators
 % Magnetorquers (CubeSpace CR0012)
 mtq.R = 36.5;
-mtq.k = 8.6; 
-mtq.V_bus = 5; 
+mtq.k = 8.6;
+mtq.V_bus = 5;
+mtq.m_max = mtq.k*mtq.V_bus/mtq.R; % [A m^2] voltage limit
 mtq.Ts_ctrl = 1;
 mtq.V_res_pwm = 2*mtq.V_bus/2^8;
 mtq.SF = diag(1 + 0.025*urand(3));
-mtq.A_mis = eye(3) - skew(deg2rad(1)*urand(3));
-mtq.m_res = 0.005*urand(3); 
-mtq.T_cycle = mtq.Ts_ctrl; 
+mtq.A_mis = eye(3) - skew(1*deg*urand(3));
+mtq.m_res = 0.005*urand(3);
+mtq.T_cycle = mtq.Ts_ctrl;
 mtq.duty = 1 - mag.Ts/mtq.T_cycle;
 mtq.Ts_pwm = mag.Ts; % [s] step of the on/off pulse (off one magnetometer sample per cycle)
 
 % Inertia wheel (Blue Canyon RWp500)
 rw.h_max = 0.5;
-rw.T_max = 0.025; 
+rw.T_max = 0.025;
 rw.a_w = [0; 1; 0];                    % spin axis along +y (orbit normal: pitch wheel)
 rw.Om_max = 5000;
 rw.I_w = rw.h_max/(rw.Om_max*pi/30);
 rw.Om0 = 0;
-rw.k_s = 1e-3;
-rw.h_bias = -0.3;
-rw.h_nom = 0;
 
-%% Attitude determination (magnetometer + Sun sensor, Wahba SVD)
+% Attitude determination (magnetometer + Sun sensor, Wahba SVD)
 AD.Ts = 1;
-AD.sig_mag = 1.5*pi/180;
-AD.sig_ss = 0.15*pi/180;
+AD.sig_mag = 1.5*deg;
+AD.sig_ss = 0.15*deg;
 AD.alpha_mag = (1/AD.sig_mag^2)/(1/AD.sig_mag^2 + 1/AD.sig_ss^2);
 AD.alpha_sun = 1 - AD.alpha_mag;
-AD.cos_gmax = cos(30*pi/180);
-AD.N_w = 10;
-AD.tau_w = 30;
+AD.cos_gmax = cos(30*deg);
+AD.N_w = 1;
+AD.tau_w = 0.5;
 AD.beta_w = exp(-AD.Ts/AD.tau_w);
-AD.A0 = eye(3); 
+AD.A0 = eye(3);
 AD.w0 = [0; 0; 0];
-AD.w_max = 0.35;   % [rad/s] cap on the propagated rate (~2x the tip-off rate): the 1 s Euler step diverges at high rate
+AD.w_max = 0.35; % [rad/s] cap on the propagated rate
 
-%% =====================================================================
-%% 1. PHASE 1 - DETUMBLING (B-dot)
-%% =====================================================================
-% The parameters above stay the same.
-% Detumbling ends when |w_est| < w_end_det, AD is valid and t >= t_min_det
-% (document, section 4.1), or at t_max_det at the latest. The model then latches
-% det_done, switches the B-dot off and the simulation continues up to init.tend.
-
-% Quantities used below, taken from the parameters above
-deg   = pi/180;                          % [rad/deg]
-T     = orb.T;                           % [s] orbital period
-tau_w = AD.tau_w;                        % [s] AD rate filter time constant
-w_tipoff = 10;                           % [deg/s] tip-off rate per axis
-m_max_mtq = mtq.k*mtq.V_bus/mtq.R*ones(3,1);         % [A m^2] max dipole of each coil (voltage limit)
-duty_mtq = mtq.duty;                     % [-] fraction of the cycle with the coils on
-Ts_ctrl_mtq = mtq.Ts_ctrl;               % [s] control sample time
-j_B_est = zeros(3,1);                    % [A m^2] estimated residual dipole (no compensation)
-i1 = Tmag.igrf.n == 1;                   % IGRF dipole terms
-B_max = 2*sqrt(sum(Tmag.igrf.G(i1).^2 + Tmag.igrf.H(i1).^2))*1e-9 ...
-        *(Tmag.igrf.a/(orb.a*(1 - orb.e)))^3;        % [T] dipole field at the pole, at perigee
-
-%% 1.1 Initial conditions
-rng(1);
-t0     = 0;                              % [s]
-theta0 = 0;                              % [rad]   true anomaly
-A0     = expm(skew(pi*urand(3)));        % [-]     random attitude
-w0     = w_tipoff*deg*sign(urand(3));    % [rad/s] 10 deg/s per axis
-h_w0   = 0;                              % [N m s] wheel off
-A_AD0  = eye(3);                         % [-]
-w_AD0  = [0; 0; 0];                      % [rad/s]
-
-% Passed to the library blocks
-init.theta0 = theta0;  init.A0 = A0;  init.w0 = w0;
-rw.Om0 = h_w0/rw.I_w*30/pi;              % [rpm]
-AD.A0  = A_AD0;  AD.w0 = w_AD0;
-
+%% Detumbling
+% Tip-off: random attitude, 10 deg/s per axis
+init.seed_tipoff = 4;
+rng(init.seed_tipoff);
+init.A0 = expm(skew(pi*urand(3)));
+init.w0 = 10*deg*sign(urand(3)); % [rad/s]
 clear skew urand
 
-%% 1.2 B-dot parameters
-m_max_bdot = min(m_max_mtq);                         % [A m^2] coil limit
-k_b = duty_mtq*m_max_bdot/(norm(w0)*B_max);          % [A m^2 s/T] no saturation at start
+% B-dot gain (no saturation at the start)
+detumb.k_b = mtq.duty*mtq.m_max/(norm(init.w0)*Tmag.B_max); % [A m^2 s/T]
 
-%% 1.3 End of phase
-w_end_det = 0.5*deg;                     % [rad/s] threshold on |w_est|
-% TEST MODE: B-dot kept on for the whole run (end of detumbling disabled).
-% Normal values: t_min_det = 4.6*tau_w (~140 s), t_max_det = 3*T.
-detumble_forever = true;
-if detumble_forever
-    t_min_det = Inf;                     % end test never true -> det_done stays 0
-    t_max_det = Inf;
-else
-    t_min_det = 4.6*tau_w;               % [s] AD rate filter settled (~140 s)
-    t_max_det = 3*T;                     % [s] latest end of detumbling (B-dot switched off)
+% End of phase
+detumb.w_end = 0.5*deg; % [rad/s] on |w_est|
+detumb.w_end_bdot = 1*deg; % [rad/s] on |b_dot|/|b|
+detumb.t_min = 140; % [s]
+detumb.t_max = 3*orb.T; % [s] B-dot switched off at the latest
+
+%% Pointing
+% Residual dipole compensation (10 % calibration error)
+rng(2);
+Tmag.j_est = Tmag.j.*(1 + 0.1*(2*rand(3,1) - 1))/mtq.duty; % [A m^2]
+
+% End of phase
+point.err_end = 20*deg; % [rad]
+point.w_end = 0.05*deg; % [rad/s]
+point.w_max = 3*deg; % [rad/s] back to the B-dot above this rate
+
+% Torque available from the coils (50 % margin) and worst disturbance torque
+I_d = diag(sc.I); % [kg m^2]
+T_av = 0.5*mtq.duty*mtq.m_max*Tmag.B_max/2; % [N m] field at the equator
+Td = 1.5*orb.n^2*(max(I_d) - min(I_d)) ...                % gravity gradient
+     + norm(Tmag.j - mtq.duty*Tmag.j_est)*Tmag.B_max ...  % residual dipole
+     + SRP.P*1.5*sc.A(4)*norm(sc.r_CM);                   % SRP on the -y face
+if Td >= T_av
+    error('Td = %.2e N m >= T_av = %.2e N m: not enough torque from the coils', Td, T_av);
 end
 
-%% 1.4 Simulation (runs up to init.tend, detumbling is the first part)
-out1 = sim('Simulation_SAD_Project', 'StopTime', num2str(init.tend));
-R1 = getCommonResults(out1, t0);
+% PD gains, coils only: Kp = I*wn^2, Kd = 2*xi*I*wn, same Kp on the three axes
+point.xi = 0.7;
+point.alpha_max = 10*deg; % [rad] max steady-state error
+Kp_min = Td/point.alpha_max;
+Kp_max = (T_av - Td)/point.err_end; % no coil saturation below err_end
+if Kp_min > Kp_max
+    warning('Pointing: Kp_min = %.2e > Kp_max = %.2e', Kp_min, Kp_max);
+end
+point.wn = sqrt(sqrt(Kp_min*Kp_max)./I_d); % [rad/s]
+point.Kp = diag(I_d.*point.wn.^2);
+point.Kd = diag(2*point.xi*I_d.*point.wn);
+point.n_ctrl = [0; 0; 0]; % no wheel
 
-d = squeeze(out1.det_done.Data) > 0.5;
-k_det = find(d, 1);
-if isempty(k_det)
-    t_det = out1.tout(end);              % [s] B-dot on until the end of the run
-    fprintf('B-dot on for the whole run (%.2f orbits)\n', t_det/T);
-else
-    t_det = out1.det_done.Time(k_det);   % [s] end of detumbling (from t0)
-    if t_det >= t_max_det - AD.Ts
-        warning('Detumbling did not converge: ended by t_max_det');
+%% Targeting
+target.err_req = 3.2; % [deg] requirement
+target.w_req = 5.5e-6/41.25e-3/0.1; % [rad/s] 1 pixel per frame (pixel/focal length/frame time)
+
+% Wheel bias and spin-up
+rw.h_bias = -0.04*orb.s_sun; % [N m s] +0.04 along the orbit normal
+rw.M_d = 1e-5; % [N m] spin-up torque
+rw.h_tol = 2e-4; % [N m s] dead zone
+rw.t_spin = abs(rw.h_bias)/rw.M_d; % [s]
+
+% PD gains: roll and yaw on the coils as in Pointing, pitch on the wheel
+target.xi = point.xi;
+target.wn = [point.wn(1); 40*orb.n; point.wn(3)]; % [rad/s]
+target.Kp = diag(I_d.*target.wn.^2);
+target.Kd = diag(2*target.xi*I_d.*target.wn);
+target.n_ctrl = rw.a_w;
+
+% Roll/yaw cross-coupling: damps the precession of the wheel momentum
+target.k_c = 2e-5; % [N m/rad]
+target.Kp(1,3) = -target.k_c*sign(rw.h_bias);
+target.Kp(3,1) =  target.k_c*sign(rw.h_bias);
+
+% Phase in which the wheel is spun up
+rw.spin_start = 'targeting'; % 'pointing' or 'targeting'
+switch rw.spin_start
+    case 'pointing'
+        rw.h_acq = rw.h_bias;
+        point.Kp = target.Kp;  point.Kd = target.Kd;  point.n_ctrl = target.n_ctrl;
+    case 'targeting'
+        rw.h_acq = 0;
+    otherwise
+        error('rw.spin_start must be pointing or targeting');
+end
+
+% Design checks: steady-state error, phase margin, controllability, observability
+fprintf('Td = %.2e N m, T_av = %.2e N m\n', Td, T_av);
+ax = {'roll', 'pitch', 'yaw'};
+name = {'Pointing', 'Targeting'};
+ctrl = {point, target};
+h_n = [abs(rw.h_acq), abs(rw.h_bias)]*orb.n; % [N m/rad] wheel stiffness on roll and yaw
+for p = 1:2
+    for k = 1:3
+        Kp = ctrl{p}.Kp(k,k);  Kd = ctrl{p}.Kd(k,k);  I = I_d(k);
+        alpha_ss = Td/(Kp + h_n(p)*(k ~= 2))/deg;
+        wc = sqrt((Kd^2 + sqrt(Kd^4 + 4*I^2*Kp^2))/(2*I^2)); % |L(j wc)| = 1
+        A_ss = [0 1; 0 0];  B_ss = [0; 1/I];  C_ss = [1 0];
+        fprintf('%-9s %-5s: Kp = %.2e, Kd = %.2e, alpha_ss = %.2f deg, PM = %.1f deg, rank Co = %d, rank Ob = %d\n', ...
+                name{p}, ax{k}, Kp, Kd, alpha_ss, atan2(Kd*wc, Kp)/deg, ...
+                rank([B_ss A_ss*B_ss]), rank([C_ss; C_ss*A_ss]));
     end
 end
-S1 = getStateAt(out1, t0, t_det);        % initial state of Phase 2
+clear ax name ctrl h_n p k Kp Kd I alpha_ss wc A_ss B_ss C_ss
 
-fprintf('Detumbling time = %.0f s (%.2f orbits)\n', t_det, t_det/T);
-fprintf('Final |w| true  = %.3f deg/s, estimated = %.3f deg/s\n', ...
-        norm(S1.w)/deg, norm(S1.w_est)/deg);
+%% Simulation
+out = sim('Simulation_SAD_Project', 'StopTime', num2str(init.tend, 10));
 
-%% 1.5 Plots
-figure('Name','Phase 1 - angular velocity');
-plot(R1.t_w, R1.w/deg); hold on;
-plot(R1.t_w, vecnorm(R1.w,2,2)/deg, 'k', 'LineWidth', 1.5);
-yline(w_end_det/deg, '--r', 'threshold');
-xline(t_det, '--k', 'end of detumbling');
-grid on; xlabel('Time [sec]'); ylabel('\omega [deg/s]');
-legend('\omega_x','\omega_y','\omega_z','|\omega|');
-title('Detumbling: angular velocity');
+% Start of each phase
+phase.t_det = NaN;  phase.t_p3 = NaN; % [s] end of detumbling, start of targeting
+k = find(squeeze(out.det_done.Data) > 0.5, 1);
+if ~isempty(k), phase.t_det = out.det_done.Time(k); end
+k = find(squeeze(out.p3.Data) > 0.5, 1);
+if ~isempty(k), phase.t_p3 = out.p3.Time(k); end
 
-[t_m, m_act] = getVector3(out1.get('m_act'));
-figure('Name','Phase 1 - dipole');
-plot(t_m, m_act); hold on;
-yline(m_max_bdot, '--r'); yline(-m_max_bdot, '--r');
-grid on; xlabel('Time [sec]'); ylabel('m [A m^2]'); legend('x','y','z');
-title('Detumbling: magnetorquer dipole');
-
-%% Checks on the Phase 1 run (disturbances, sensors, attitude determination)
-out = out1;
-r_b = out.r_B.Data; theta = out.theta.Data;
-time = out.tout;
-
-%% Disturbance torques
-t = out.M_gg.Time;
-
-Mgg  = vecnorm(asNxN(out.M_gg),  2, 2);
-Msrp = vecnorm(asNxN(out.M_srp), 2, 2);
-Mdrag = vecnorm(asNxN(out.M_drag), 2, 2);
-Mmag = vecnorm(asNxN(out.M_mag), 2, 2);
-
-figure('Name', 'Disturbance torques');
-semilogy(t, Mgg, 'LineWidth', 1.2); hold on
-semilogy(t, Msrp, 'LineWidth', 1.2);
-semilogy(t, Mdrag, 'LineWidth', 1.2);
-semilogy(t, Mmag, 'LineWidth', 1.2);
-grid on
-xlabel('t [s]');
-ylabel('||M|| [N m]');
-legend('M_{gg}', 'M_{srp}', 'M_{drag}', 'M_{mag}', 'Location', 'best');
-
-%% Sensor check
-b_m = asNx3(out.b_measured);  b_t = asNx3(out.b_true);   
-s_m = asNx3(out.S_measured);  s_t = asNx3(out.s_true);
-ang_m = out.ang_measured;
-t_b = out.b_measured.Time;    t_s = out.S_measured.Time;
-
-res = b_m(2:end,:) - (mag.A_mis*b_t(1:end-1,:).').' - mag.bias.';
-res = res(any(b_m(2:end,:), 2), :);      % keep only samples taken with the coils off
-fprintf('Magnetometer noise std x/y/z = %.3g / %.3g / %.3g T (expected %.3g T)\n', std(res), mag.sig);
-
-ang_sun = acosd(min(1, sum(s_m(2:end,:).*s_t(1:end-1,:), 2)));
-fprintf('Sun sensor error: mean %.3f deg, max %.3f deg\n', mean(ang_sun), max(ang_sun));
-
-figure('Name', 'Magnetometer');
-ax = 'xyz';
-for k = 1:3
-    subplot(3,1,k);
-    plot(t_b, b_t(:,k)*1e9, t_b, b_m(:,k)*1e9, '--'); grid on
-    ylabel(['b_' ax(k) ' [nT]']);
+if strcmp(rw.spin_start, 'pointing')
+    phase.t_bias = phase.t_det + rw.t_spin; % [s] wheel at its bias
+else
+    phase.t_bias = phase.t_p3 + rw.t_spin;
 end
-xlabel('t [s]'); legend('true', 'measured');
+phase.t_req = init.tend - 2*orb.T; % [s] requirements checked on the last 2 orbits
 
-ang_t = acosd(max(-1, min(1, s_t*sunsen.n)));   % true angle n_SS / S
-ang_m = acosd(max(-1, min(1, s_m*sunsen.n)));   % measured angle (degrees, not the vector)
-% ang_m_FOV = squeeze(out.ang_measured.Data);      % FOV-gated output of the block (held outside 70 deg)
-
-figure('Name', 'Sun sensor angle');
-subplot(2,1,1);
-plot(t_s, ang_t, t_s, ang_m, '--'); grid on
-ylabel('\angle(n_{SS}, S) [deg]'); legend('true', 'measured');
-subplot(2,1,2);
-plot(t_s(2:end), ang_m(2:end) - ang_t(1:end-1)); grid on   % latency-aligned error
-xlabel('t [s]'); ylabel('measured - true [deg]');
-
-%% Attitude determination: w vs w_est
-w_t = asNx3(out.w); t_w  = out.w.Time;
-w_e = asNx3(out.w_est); t_we = out.w_est.Time;
-t_v = out.AD_valid.Time;
-v = squeeze(out.AD_valid.Data) > 0.5;
-
-% Zones
-k_sw = find(diff(v) ~= 0) + 1;
-t_beg = [t_v(1); t_v(k_sw)];
-t_end = [t_v(k_sw); t_v(end)];
-z_ok = v([1; k_sw]);% valid or invalid, per zone
-
-figure('Name', 'Angular velocity: true vs estimated');
-for k = 1:3
-    subplot(3,1,k); hold on
-    h = plot(t_w, w_t(:,k), 'LineWidth',1.75);
-    he = stairs(t_we, w_e(:,k), '--', 'LineWidth',1.75);
-    grid on; xlim([t_v(1) t_v(end)]);
-    yl = ylim;
-    shade(t_beg(z_ok),  t_end(z_ok),  yl, [0.2 0.8 0.2]);%green
-    shade(t_beg(~z_ok), t_end(~z_ok), yl, [0.9 0.2 0.2]);%red
-    ylim(yl); set(gca, 'Layer', 'top');
-    uistack([h he], 'top'); % curves above the shading
-    ylabel(['\omega_' ax(k) ' [rad/s]']);
+fprintf('Detumbling: %.0f s (%.2f orbits)\n', phase.t_det, phase.t_det/orb.T);
+fprintf('Pointing:   %.0f s (%.2f orbits)\n', phase.t_p3 - phase.t_det, (phase.t_p3 - phase.t_det)/orb.T);
+if phase.t_det >= detumb.t_max
+    warning('Detumbling did not converge: ended by detumb.t_max');
 end
-xlabel('t [s]');
-legend([h he], 'true', 'estimated');
-
-% w estimation error (from the first valid fix)
-w_t_i = interp1(t_w, w_t, t_we);                              % true w on the AD time grid
-v     = interp1(out.AD_valid.Time, double(squeeze(out.AD_valid.Data)), t_we, 'previous') > 0.5;
-err   = vecnorm(w_e - w_t_i, 2, 2);
-k0    = find(v, 1);                                           % first valid fix
-
-figure('Name', 'w estimation error');
-semilogy(t_we(k0:end), err(k0:end)); grid on
-xlabel('t [s]'); ylabel('|\omega_{est} - \omega| [rad/s]');
-idx = (1:numel(err))' >= k0;                 % from the first valid fix
-fprintf('RMS error  valid: %.2e rad/s   outage: %.2e rad/s\n', ...
-    sqrt(mean(err(v & idx).^2)), sqrt(mean(err(~v & idx).^2)));
-
-
-function X = asNx3(ts)
-X = squeeze(ts.Data);
-if size(X,1) == 3 && size(X,2) ~= 3, X = X.'; end
+if ~(phase.t_bias <= phase.t_req)
+    warning('Targeting not settled 2 orbits before the end: increase init.tend');
 end
 
-function [t, X] = getVector3(ts)
-% time and N x 3 data of a logged 3-vector
-t = ts.Time;
-X = asNx3(ts);
-end
+%% Plots
 
-function R = getCommonResults(out, t0)
-% time histories shared by all phases (time from the mission start)
-[R.t_w,  R.w]     = getVector3(out.w);       R.t_w  = R.t_w + t0;
-[R.t_we, R.w_est] = getVector3(out.w_est);   R.t_we = R.t_we + t0;
-R.t_v   = out.AD_valid.Time + t0;
-R.valid = squeeze(out.AD_valid.Data) > 0.5;
-end
-
-function S = getStateAt(out, t0, t)
-% state at time t (from the start of the run), used as the initial state of the next phase
-last = @(ts) find(ts.Time <= t + 1e-9, 1, 'last');
-S.t     = t0 + t;
-[tw, w]   = getVector3(out.w);      S.w     = w(find(tw <= t + 1e-9, 1, 'last'), :).';
-[twe, we] = getVector3(out.w_est);  S.w_est = we(find(twe <= t + 1e-9, 1, 'last'), :).';
-S.A     = out.A_BN.Data(:,:,last(out.A_BN));
-S.A_est = out.A_BN_est.Data(:,:,last(out.A_BN_est));
-h = squeeze(out.h_rw.Data);         S.h_w   = h(last(out.h_rw));
-th = squeeze(out.theta.Data);       S.theta = th(last(out.theta));
-end
-
-function X = asNxN(ts)
-X = squeeze(ts.Data);
-if isrow(X)
-    X = X.';
-elseif size(X,1) < size(X,2)
-    X = X.';
-end
-end
-
-function shade(t0, t1, yl, c)
-if isempty(t0), return; end
-X = [t0 t1 t1 t0].';                                 % one column per zone
-Y = repmat([yl(1) yl(1) yl(2) yl(2)].', 1, numel(t0));
-patch(X, Y, c, 'FaceAlpha', 0.15, 'EdgeColor', 'none', 'HandleVisibility', 'off');
-end
+%clear; close all hidden
+plot_figures(out, sc, ref, Tmag, mag, sunsen, mtq, rw, detumb, point, target, phase);
